@@ -23,7 +23,7 @@ import {
 
 const importTypes = [
   { value: "SETTLEMENTS", label: "Marketplace Settlements (Amazon, Flipkart)" },
-  { value: "ORDERS", label: "Master / Order Records (Shopify, ERP, All-in-One)" },
+  { value: "ORDERS", label: "Order Records (Shopify, ERP)" },
   { value: "COD", label: "COD Payments & Remittances" },
   { value: "FREIGHT", label: "Freight & Shipping Invoices" },
   { value: "RETURNS", label: "Customer Returns & RTO" },
@@ -220,32 +220,6 @@ export default function Imports() {
         <p className="mt-0.5 text-xs text-slate-500">
           Upload partner statements and financial records for batch processing and automated reconciliation.
         </p>
-      </div>
-
-      {/* 65,000 Records Master Dataset Download Banner */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl border border-blue-200/90 bg-linear-to-r from-blue-50/90 via-indigo-50/70 to-blue-50/90 p-4 shadow-2xs">
-        <div className="flex items-start gap-3">
-          <div className="shrink-0 rounded-lg bg-blue-600 p-2 text-white shadow-2xs">
-            <Download size={20} />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">
-              Download 65k Comprehensive Master CSV (All 12 Dashboard Cards Test)
-            </h3>
-            <p className="mt-0.5 text-xs text-slate-600">
-              Pre-built master dataset with 65,000 verified rows across Orders, Settlements, Taxes (TCS/TDS), and Freight Invoices. Uploading this file updates every single card on your Dashboard with green change badges.
-            </p>
-          </div>
-        </div>
-
-        <a
-          href="/reconcilex_master_reconciliation_65k.csv"
-          download="reconcilex_master_reconciliation_65k.csv"
-          className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700 transition shrink-0"
-        >
-          <Download size={14} />
-          Download 65k CSV (11 MB)
-        </a>
       </div>
 
       {/* Upload Card */}
