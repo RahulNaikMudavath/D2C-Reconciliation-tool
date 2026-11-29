@@ -389,6 +389,8 @@ export const COLUMN_ALIASES_BY_TYPE = {
     ],
     chargedAmount: [
       "charged amount",
+      "freight charged amount",
+      "freight charge amount",
       "freight amount",
       "freight charge",
       "shipping charge",
@@ -425,6 +427,9 @@ export const COLUMN_ALIASES_BY_TYPE = {
       "invoice no",
       "invoice #",
       "freight invoice",
+      "freight invoice no",
+      "freight invoice number",
+      "freight invoice #",
       "awb invoice",
       "bill no",
       "billing invoice",
@@ -653,7 +658,7 @@ export function normalizeColumns(records, importType = "ORDERS") {
   const aliasDictionary =
     COLUMN_ALIASES_BY_TYPE[importType] || COLUMN_ALIASES_BY_TYPE.ORDERS;
 
-  // Tier 1 & 2: Exact and stripped parenthetical matching
+  // Tier 1 & 2: Exact and stripped parenthetical matching for primary category
   for (const [standardField, aliases] of Object.entries(aliasDictionary)) {
     const matchedHeader = headers.find((header) => {
       if (mappedSourceHeaders.has(header)) return false;
@@ -673,7 +678,35 @@ export function normalizeColumns(records, importType = "ORDERS") {
     }
   }
 
-  // Tier 3: Stemmed / Substring keyword fallback for critical required fields
+  // Tier 2b: Exact and stripped parenthetical matching across remaining categories
+  // Ensures exact cross-domain matches (e.g. "Marketplace Commission", "Settlement Date", "Freight Charged Amount")
+  // are mapped with 100% precision before any fuzzy substring keyword matching runs
+  for (const [category, otherAliasDict] of Object.entries(COLUMN_ALIASES_BY_TYPE)) {
+    if (category === importType) continue;
+
+    for (const [standardField, aliases] of Object.entries(otherAliasDict)) {
+      if (columnMapping[standardField]) continue;
+
+      const matchedHeader = headers.find((header) => {
+        if (mappedSourceHeaders.has(header)) return false;
+
+        const normHeader = normalizeHeader(header);
+        const strippedHeader = normalizeHeader(stripHeaderParentheses(header));
+
+        return aliases.some((alias) => {
+          const normAlias = normalizeHeader(alias);
+          return normAlias === normHeader || normAlias === strippedHeader;
+        });
+      });
+
+      if (matchedHeader) {
+        columnMapping[standardField] = matchedHeader;
+        mappedSourceHeaders.add(matchedHeader);
+      }
+    }
+  }
+
+  // Tier 3: Stemmed / Substring keyword fallback for critical required fields that remain unmapped
   for (const [standardField, aliases] of Object.entries(aliasDictionary)) {
     if (columnMapping[standardField]) continue;
 

@@ -434,6 +434,96 @@ export function validateImportRecords(records, options = {}) {
     }
 
     // =========================================================================
+    // CROSS-DOMAIN ENRICHMENT FOR COMPREHENSIVE MASTER DATASETS
+    // Enables single master CSV uploads to validate and stage across Orders,
+    // Settlements, Taxes, and Freight simultaneously
+    // =========================================================================
+    if (
+      importType !== "SETTLEMENTS" &&
+      (record.settlementReference !== undefined ||
+        record.amount !== undefined ||
+        record.tcsAmount !== undefined ||
+        record.tdsAmount !== undefined)
+    ) {
+      const rawAmount =
+        record.amount ??
+        record.settlementAmount ??
+        record.payout ??
+        record.netAmount ??
+        record.grossAmount;
+      const parsedAmount = parseDecimalSafe(rawAmount);
+      normalized.amount =
+        parsedAmount !== null ? parsedAmount.abs().toFixed(2) : "0.00";
+
+      const parsedDate = parseDateSafe(
+        record.settlementDate || record.transactionDate || record.date
+      );
+      normalized.settlementDate = parsedDate || new Date();
+
+      const rawRef =
+        record.settlementReference ||
+        record.referenceNumber ||
+        record.utr ||
+        record.payoutId;
+      normalized.settlementReference = String(
+        rawRef ? String(rawRef).trim() : `SET-${rowNumber}-${Date.now()}`
+      );
+
+      const parsedGross = parseDecimalSafe(record.grossAmount);
+      if (parsedGross !== null) {
+        normalized.grossAmount = parsedGross.abs().toFixed(2);
+      }
+
+      const parsedCommission =
+        parseDecimalSafe(record.commissionAmount) || new Decimal(0);
+      normalized.commissionAmount = parsedCommission.abs().toFixed(2);
+
+      const parsedOtherFee =
+        parseDecimalSafe(record.otherFeeAmount) || new Decimal(0);
+      normalized.otherFeeAmount = parsedOtherFee.abs().toFixed(2);
+
+      const parsedTCS = parseDecimalSafe(record.tcsAmount) || new Decimal(0);
+      normalized.tcsAmount = Decimal.max(parsedTCS, 0).toFixed(2);
+
+      const parsedTDS = parseDecimalSafe(record.tdsAmount) || new Decimal(0);
+      normalized.tdsAmount = Decimal.max(parsedTDS, 0).toFixed(2);
+    }
+
+    if (
+      importType !== "FREIGHT" &&
+      (record.chargedAmount !== undefined ||
+        record.courierName !== undefined ||
+        record.actualWeight !== undefined)
+    ) {
+      normalized.courierName = String(
+        record.courierName || record.courier || "Standard Courier"
+      ).trim();
+
+      const parsedAmount = parseDecimalSafe(
+        record.chargedAmount ?? record.freightAmount ?? 0
+      );
+      normalized.chargedAmount = parsedAmount
+        ? parsedAmount.abs().toFixed(2)
+        : "0.00";
+
+      const parsedWeight = parseDecimalSafe(
+        record.actualWeight ?? record.weightKg ?? record.weight ?? 0.5
+      );
+      normalized.actualWeight =
+        parsedWeight && parsedWeight.isPositive()
+          ? parsedWeight.toFixed(3)
+          : "0.500";
+
+      normalized.invoiceNumber = String(
+        record.invoiceNumber || record.billNo || `INV-${rowNumber}`
+      ).trim();
+      const parsedChargedAt = parseDateSafe(
+        record.chargedAt || record.date || record.invoiceDate
+      );
+      normalized.chargedAt = parsedChargedAt || new Date();
+    }
+
+    // =========================================================================
     // DUPLICATE IDENTIFIER DETECTION
     // For settlements, use composite key (orderNumber + settlementReference) so
     // batch payouts with the same UTR covering multiple orders never get falsely rejected

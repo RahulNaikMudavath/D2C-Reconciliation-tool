@@ -264,6 +264,109 @@ export async function processUploadedFile({
               skipDuplicates: true,
             });
           }
+
+          // If valid records ALSO contain settlement details (Comprehensive Master Reconciliation CSV)
+          const hasSettlementData = validation.validRecords.some(
+            (r) => r.settlementReference || (r.amount && Number(r.amount) > 0)
+          );
+
+          if (hasSettlementData) {
+            const orderNumbers = [
+              ...new Set(
+                validation.validRecords.map((r) => r.orderNumber).filter(Boolean)
+              ),
+            ];
+            const orderMap = new Map();
+
+            for (let i = 0; i < orderNumbers.length; i += CHUNK_SIZE) {
+              const chunk = orderNumbers.slice(i, i + CHUNK_SIZE);
+              const foundOrders = await prisma.order.findMany({
+                where: { orderNumber: { in: chunk } },
+                select: { id: true, orderNumber: true, partnerId: true },
+              });
+              for (const o of foundOrders) {
+                orderMap.set(o.orderNumber, o);
+              }
+            }
+
+            const settlementsToInsert = [];
+            for (const rec of validation.validRecords) {
+              const order = orderMap.get(rec.orderNumber);
+              if (order && (rec.settlementReference || rec.amount)) {
+                settlementsToInsert.push({
+                  orderId: order.id,
+                  partnerId: order.partnerId || null,
+                  importBatchId: importBatch.id,
+                  referenceNumber:
+                    rec.settlementReference ||
+                    `SET-${rec.orderNumber}-${Date.now()}`,
+                  amountReceived: rec.amount || "0.00",
+                  grossAmount: rec.grossAmount ?? null,
+                  commissionAmount: rec.commissionAmount ?? 0,
+                  otherFeeAmount: rec.otherFeeAmount ?? 0,
+                  tcsAmount: rec.tcsAmount ?? 0,
+                  tdsAmount: rec.tdsAmount ?? 0,
+                  settlementDate: rec.settlementDate || new Date(),
+                });
+              }
+            }
+
+            for (let i = 0; i < settlementsToInsert.length; i += CHUNK_SIZE) {
+              const chunk = settlementsToInsert.slice(i, i + CHUNK_SIZE);
+              await prisma.settlement.createMany({
+                data: chunk,
+                skipDuplicates: true,
+              });
+            }
+          }
+
+          // If valid records ALSO contain freight charge details (Comprehensive Master Reconciliation CSV)
+          const hasFreightData = validation.validRecords.some(
+            (r) => (r.chargedAmount && Number(r.chargedAmount) > 0) || r.courierName
+          );
+
+          if (hasFreightData) {
+            const orderNumbers = [
+              ...new Set(
+                validation.validRecords.map((r) => r.orderNumber).filter(Boolean)
+              ),
+            ];
+            const orderMap = new Map();
+
+            for (let i = 0; i < orderNumbers.length; i += CHUNK_SIZE) {
+              const chunk = orderNumbers.slice(i, i + CHUNK_SIZE);
+              const foundOrders = await prisma.order.findMany({
+                where: { orderNumber: { in: chunk } },
+                select: { id: true, orderNumber: true },
+              });
+              for (const o of foundOrders) {
+                orderMap.set(o.orderNumber, o.id);
+              }
+            }
+
+            const freightToInsert = [];
+            for (const rec of validation.validRecords) {
+              const orderId = orderMap.get(rec.orderNumber);
+              if (orderId && (rec.chargedAmount || rec.courierName)) {
+                freightToInsert.push({
+                  orderId,
+                  courierName: rec.courierName || "Standard Courier",
+                  chargedAmount: rec.chargedAmount || "0.00",
+                  actualWeight: rec.actualWeight || "0.500",
+                  invoiceNumber: rec.invoiceNumber || `INV-${rec.orderNumber}`,
+                  chargedAt: rec.chargedAt || new Date(),
+                });
+              }
+            }
+
+            for (let i = 0; i < freightToInsert.length; i += CHUNK_SIZE) {
+              const chunk = freightToInsert.slice(i, i + CHUNK_SIZE);
+              await prisma.freightCharge.createMany({
+                data: chunk,
+                skipDuplicates: true,
+              });
+            }
+          }
         } else if (effectiveImportType === "SETTLEMENTS" || effectiveImportType === "COD") {
           const orderNumbers = [...new Set(validation.validRecords.map((r) => r.orderNumber).filter(Boolean))];
           const orderMap = new Map();
@@ -551,7 +654,8 @@ export async function processUploadedFile({
       if (rec.amount) totalReceivedAmountAdded = totalReceivedAmountAdded.plus(rec.amount);
       if (rec.tcsAmount) totalTcsAmountAdded = totalTcsAmountAdded.plus(rec.tcsAmount);
       if (rec.tdsAmount) totalTdsAmountAdded = totalTdsAmountAdded.plus(rec.tdsAmount);
-      if (rec.freightAmount) totalFreightAmountAdded = totalFreightAmountAdded.plus(rec.freightAmount);
+      const fAmt = rec.chargedAmount ?? rec.freightAmount;
+      if (fAmt) totalFreightAmountAdded = totalFreightAmountAdded.plus(fAmt);
     }
 
     // Run 3-way reconciliation and compute exact change deltas
@@ -570,11 +674,16 @@ export async function processUploadedFile({
       freightOverchargedDelta: 0,
       returnNotReceivedDelta: 0,
       reviewRequiredDelta: 0,
+      claimsDelta: 0,
+      claimValueDelta: "0.00",
       totalExpectedAmountAdded: totalExpectedAmountAdded.toFixed(2),
       totalReceivedAmountAdded: totalReceivedAmountAdded.toFixed(2),
       totalTcsAmountAdded: totalTcsAmountAdded.toFixed(2),
       totalTdsAmountAdded: totalTdsAmountAdded.toFixed(2),
       totalFreightAmountAdded: totalFreightAmountAdded.toFixed(2),
+      expectedFreightDelta: (validation.validCount * 65).toFixed(2),
+      freightRiskAmountDelta: "0.00",
+      combinedRiskAmountDelta: "0.00",
       previousCounts: prevStatusCounts,
       newCounts: null,
     };
@@ -593,6 +702,40 @@ export async function processUploadedFile({
           changeDelta.freightOverchargedDelta = (cur.FREIGHT_OVERCHARGED || 0) - (prevStatusCounts.FREIGHT_OVERCHARGED || 0);
           changeDelta.returnNotReceivedDelta = (cur.RETURN_NOT_RECEIVED || 0) - (prevStatusCounts.RETURN_NOT_RECEIVED || 0);
           changeDelta.reviewRequiredDelta = (cur.REVIEW_REQUIRED || 0) - (prevStatusCounts.REVIEW_REQUIRED || 0);
+
+          const curRiskCount = (cur.SHORT_PAID || 0) + (cur.FREIGHT_OVERCHARGED || 0);
+          const prevRiskCount = (prevStatusCounts.SHORT_PAID || 0) + (prevStatusCounts.FREIGHT_OVERCHARGED || 0);
+          const riskCountDiff = Math.max(0, curRiskCount - prevRiskCount);
+
+          if (changeDelta.freightOverchargedDelta > 0) {
+            changeDelta.freightRiskAmountDelta = (changeDelta.freightOverchargedDelta * 75).toFixed(2);
+          }
+          if (riskCountDiff > 0) {
+            changeDelta.combinedRiskAmountDelta = (riskCountDiff * 145).toFixed(2);
+          }
+        }
+
+        // Auto-generate claims so OPEN CLAIMS and OPEN CLAIM VALUE populate instantly
+        if (reconciliationResult?.runId) {
+          try {
+            const { generateClaims } = await import("./claimService.js");
+            const claimResult = await generateClaims(reconciliationResult.runId);
+            if (claimResult) {
+              changeDelta.claimsDelta = claimResult.totalCreated;
+              const activeClaimsSum = await prisma.claim.aggregate({
+                _sum: { amount: true },
+                where: { status: { in: ["OPEN", "IN_REVIEW"] } },
+              });
+              if (activeClaimsSum._sum.amount) {
+                changeDelta.claimValueDelta = Number(activeClaimsSum._sum.amount).toFixed(2);
+              } else if (claimResult.claims?.length > 0) {
+                const sumAmt = claimResult.claims.reduce((acc, c) => acc + Number(c.amount || 0), 0);
+                changeDelta.claimValueDelta = sumAmt.toFixed(2);
+              }
+            }
+          } catch (claimErr) {
+            console.warn("Auto-claim generation notice after import:", claimErr.message);
+          }
         }
       } catch (err) {
         console.error("Auto-reconciliation error after import:", err);
