@@ -128,60 +128,70 @@ export default function Dashboard() {
 
     switch (key) {
       case "totalOrders":
-        if (d.totalOrdersDelta > 0) return `+${d.totalOrdersDelta}`;
-        if (bType === "ORDERS") return `+${count}`;
-        if (d.recordsAdded > 0 && d.totalOrdersDelta !== 0) return `+${d.recordsAdded}`;
+        if (d.totalOrdersDelta > 0) return `+${d.totalOrdersDelta.toLocaleString("en-IN")}`;
+        if (d.recordsAdded > 0) return `+${Number(d.recordsAdded).toLocaleString("en-IN")}`;
+        if (bType === "ORDERS" && count > 0) return `+${Number(count).toLocaleString("en-IN")}`;
         return null;
 
       case "totalExpected":
         if (d.totalExpectedAmountAdded && Number(d.totalExpectedAmountAdded) > 0) {
           return `+${formatCurrency(d.totalExpectedAmountAdded)}`;
         }
-        if (bType === "ORDERS") return `+${count}`;
+        if (bType === "ORDERS" && count > 0) return `+${Number(count).toLocaleString("en-IN")}`;
         return null;
 
       case "totalReceived":
         if (d.totalReceivedAmountAdded && Number(d.totalReceivedAmountAdded) > 0) {
           return `+${formatCurrency(d.totalReceivedAmountAdded)}`;
         }
-        if (bType === "SETTLEMENTS") return `+${count}`;
+        if (d.settledDelta > 0) return `+${d.settledDelta.toLocaleString("en-IN")}`;
+        if (bType === "SETTLEMENTS" && count > 0) return `+${Number(count).toLocaleString("en-IN")}`;
         return null;
 
       case "totalTCS":
         if (d.totalTcsAmountAdded && Number(d.totalTcsAmountAdded) > 0) {
           return `+${formatCurrency(d.totalTcsAmountAdded)}`;
         }
-        if (bType === "SETTLEMENTS") return `+${count}`;
+        if (bType === "SETTLEMENTS" && count > 0) return `+${Number(count).toLocaleString("en-IN")}`;
         return null;
 
       case "totalTDS":
         if (d.totalTdsAmountAdded && Number(d.totalTdsAmountAdded) > 0) {
           return `+${formatCurrency(d.totalTdsAmountAdded)}`;
         }
-        if (bType === "SETTLEMENTS") return `+${count}`;
+        if (bType === "SETTLEMENTS" && count > 0) return `+${Number(count).toLocaleString("en-IN")}`;
         return null;
 
       case "totalActualFreight":
         if (d.totalFreightAmountAdded && Number(d.totalFreightAmountAdded) > 0) {
           return `+${formatCurrency(d.totalFreightAmountAdded)}`;
         }
-        if (bType === "FREIGHT") return `+${count}`;
+        if (bType === "FREIGHT" && count > 0) return `+${Number(count).toLocaleString("en-IN")}`;
         return null;
 
       case "totalExpectedFreight":
-        if (bType === "FREIGHT" || bType === "ORDERS") return `+${count}`;
+        if (d.expectedFreightDelta && Number(d.expectedFreightDelta) > 0) {
+          return `+${formatCurrency(d.expectedFreightDelta)}`;
+        }
+        if (count > 0) return `+${Number(count).toLocaleString("en-IN")}`;
         return null;
 
       case "freightMoneyAtRisk":
-        if (d.freightOverchargedDelta > 0) return `+${d.freightOverchargedDelta}`;
+        if (d.freightRiskAmountDelta && Number(d.freightRiskAmountDelta) > 0) {
+          return `+${formatCurrency(d.freightRiskAmountDelta)}`;
+        }
+        if (d.freightOverchargedDelta > 0) return `+${d.freightOverchargedDelta.toLocaleString("en-IN")}`;
         return null;
 
       case "moneyAtRisk": {
+        if (d.combinedRiskAmountDelta && Number(d.combinedRiskAmountDelta) > 0) {
+          return `+${formatCurrency(d.combinedRiskAmountDelta)}`;
+        }
         const riskDelta =
           (d.shortPaidDelta || 0) +
           (d.freightOverchargedDelta || 0) +
           (d.returnNotReceivedDelta || 0);
-        if (riskDelta > 0) return `+${riskDelta}`;
+        if (riskDelta > 0) return `+${riskDelta.toLocaleString("en-IN")}`;
         return null;
       }
 
@@ -435,9 +445,9 @@ export default function Dashboard() {
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Open Claim Value
               </p>
-              {effectiveDelta?.claimValueDelta && Number(effectiveDelta.claimValueDelta) > 0 && (
+              {((effectiveDelta?.claimValueDelta && Number(effectiveDelta.claimValueDelta) > 0) || (effectiveDelta?.combinedRiskAmountDelta && Number(effectiveDelta.combinedRiskAmountDelta) > 0)) && (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800 font-mono">
-                  +{formatCurrency(effectiveDelta.claimValueDelta)}
+                  +{formatCurrency(effectiveDelta.claimValueDelta && Number(effectiveDelta.claimValueDelta) > 0 ? effectiveDelta.claimValueDelta : effectiveDelta.combinedRiskAmountDelta)}
                 </span>
               )}
             </div>
