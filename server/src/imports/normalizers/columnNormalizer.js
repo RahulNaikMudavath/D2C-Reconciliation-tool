@@ -589,12 +589,13 @@ export function detectCategoryFromHeaders(headers, fileName = "") {
   };
 
   const lowerFileName = String(fileName || "").toLowerCase();
+  if (lowerFileName.includes("master") || lowerFileName.includes("reconciliation")) scores.ORDERS += 25;
   if (lowerFileName.includes("settle") || lowerFileName.includes("payout")) scores.SETTLEMENTS += 5;
   if (lowerFileName.includes("freight") || lowerFileName.includes("courier") || lowerFileName.includes("shipping")) scores.FREIGHT += 5;
   if (lowerFileName.includes("return") || lowerFileName.includes("rto")) scores.RETURNS += 5;
   if (lowerFileName.includes("warehouse") || lowerFileName.includes("inward") || lowerFileName.includes("grn")) scores.WAREHOUSE_RECEIPTS += 5;
   if (lowerFileName.includes("cod") || lowerFileName.includes("remittance")) scores.COD += 5;
-  if (lowerFileName.includes("order")) scores.ORDERS += 2;
+  if (lowerFileName.includes("order")) scores.ORDERS += 10;
 
   for (const rawHeader of headers) {
     const norm = normalizeHeader(rawHeader);

@@ -124,10 +124,16 @@ export async function processSettlementImport(importBatchId) {
   // Auto-healing: Auto-provision any orders that don't exist yet in the database
   const missingOrderNumbers = allOrderNumbers.filter((num) => !orderMap.has(num));
   if (missingOrderNumbers.length > 0) {
+    const validSourceMap = new Map();
+    for (const s of validSources) {
+      const num = String(s.normalizedData?.orderNumber ?? "").trim();
+      if (num && !validSourceMap.has(num)) {
+        validSourceMap.set(num, s);
+      }
+    }
+
     const autoOrders = missingOrderNumbers.map((num) => {
-      const sampleSource = validSources.find(
-        (s) => String(s.normalizedData?.orderNumber ?? "").trim() === num
-      );
+      const sampleSource = validSourceMap.get(num);
       const norm = sampleSource?.normalizedData || {};
       const gross = Number(norm.grossAmount || norm.amount || 1000);
       const partnerName = String(norm.partnerName || "Marketplace").trim();

@@ -7,7 +7,7 @@ import { normalizeColumns } from "../src/imports/normalizers/columnNormalizer.js
 import { validateImportRecords } from "../src/imports/validators/importValidator.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const csvPath = path.resolve(__dirname, "../../client/public/reconcilex_master_reconciliation_65k.csv");
+const csvPath = path.resolve(__dirname, "../../sample-test-files/reconcilex_master_reconciliation_65k.csv");
 
 console.log("=== TESTING 65K MASTER CSV COLUMN MAPPING & VALIDATION ===");
 
